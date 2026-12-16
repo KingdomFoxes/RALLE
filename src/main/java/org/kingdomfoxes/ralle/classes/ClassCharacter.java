@@ -17,14 +17,15 @@ public record ClassCharacter(String id, String type, String nickname, ClassSprit
         if (sprite != null) sprite = new ClassSprite(sprite.model(), sprite.tint());
         if (identity != null) {
             identity = new ClassIdentity(identity.name(), identity.details());
-            if (ClassIdentity.fingerprint(id) != null && !identity.fingerprint().equals(ClassIdentity.fingerprint(id)))
+            String expectedFingerprint = ClassIdentity.fingerprint(id);
+            if (expectedFingerprint != null && !identity.fingerprint().equals(expectedFingerprint))
                 throw new IllegalArgumentException("Character evidence does not match reference");
         }
         if (book != null) {
             book = new ClassBookObservation(book.slot(), book.progress());
             if (identity == null || sprite == null) throw new IllegalArgumentException("Incomplete character observation");
         }
-        if (nickname.length() > 128 || nickname.codePoints().anyMatch(Character::isISOControl))
+        if (nickname.length() > 128 || hasIsoControl(nickname))
             throw new IllegalArgumentException("Invalid character nickname");
     }
 
@@ -34,8 +35,16 @@ public record ClassCharacter(String id, String type, String nickname, ClassSprit
 
     static String text(String value, int maximum) {
         Objects.requireNonNull(value);
-        if (value.isBlank() || value.length() > maximum || value.codePoints().anyMatch(Character::isISOControl))
+        if (value.isBlank() || value.length() > maximum || hasIsoControl(value))
             throw new IllegalArgumentException("Invalid character data");
         return value;
+    }
+
+    static boolean hasIsoControl(String value) {
+        for (int i = 0, n = value.length(); i < n; i++) {
+            char c = value.charAt(i);
+            if (c <= 0x1F || (c >= 0x7F && c <= 0x9F)) return true;
+        }
+        return false;
     }
 }
