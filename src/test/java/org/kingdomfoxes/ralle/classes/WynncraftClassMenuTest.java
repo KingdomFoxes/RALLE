@@ -111,10 +111,12 @@ class WynncraftClassMenuTest {
 
     @ParameterizedTest
     @CsvSource({
-            "wynncraft-character-book-2026-10-19.json,false",
-            "wynncraft-character-book-auto-open-2026-10-19.json,true"
+            "wynncraft-character-book-2026-10-19.json,false,10",
+            "wynncraft-character-book-auto-open-2026-10-19.json,true,10",
+            "wynncraft-character-book-2026-10-19.json,false,13",
+            "wynncraft-character-book-auto-open-2026-10-19.json,true,13"
     })
-    void shiftedPackModelsResolveSavedShortcutsAndRefreshArtwork(String capture, boolean autoOpen) throws Exception {
+    void shiftedPackModelsResolveSavedShortcutsAndRefreshArtwork(String capture, boolean autoOpen, int offset) throws Exception {
         var source = fixture(capture);
         var saved = decode(source);
         var path = directory.resolve("classes.json");
@@ -129,7 +131,7 @@ class WynncraftClassMenuTest {
             if (data == null || !data.has("floats")) continue;
             var models = data.getAsJsonArray("floats");
             int model = models.get(0).getAsInt();
-            if (model >= 559 && model <= 600) models.set(0, new com.google.gson.JsonPrimitive(model + 10));
+            if (model >= 559 && model <= 600) models.set(0, new com.google.gson.JsonPrimitive(model + offset));
         }
         var live = decode(source, saved.characters());
         assertTrue(live.complete());
@@ -138,13 +140,13 @@ class WynncraftClassMenuTest {
         for (var character : saved.characters()) {
             assertEquals(saved.resolve(character.id()), live.resolve(character.id()));
             var refreshed = live.characters().stream().filter(c -> c.id().equals(character.id())).findFirst().orElseThrow();
-            assertEquals(character.sprite().model() + 10, refreshed.sprite().model());
+            assertEquals(character.sprite().model() + offset, refreshed.sprite().model());
             assertEquals(character.sprite().tint(), refreshed.sprite().tint());
         }
         store.reconcile(live.scan(ACCOUNT));
         var restored = new ClassSelectorStore(path).account(ACCOUNT);
         assertEquals(List.of(shortcut), restored.shortcuts());
-        assertEquals(585F, restored.character(shortcut.characterId()).sprite().model());
+        assertEquals(575F + offset, restored.character(shortcut.characterId()).sprite().model());
         // A mixed table is not a verified book.
         slot(source, 53).add("item", slot(fixture(capture), 53).get("item").deepCopy());
         assertTrue(ClassMenuEvidence.decode(source, ACCOUNT, JsonOps.INSTANCE).isEmpty());

@@ -17,8 +17,8 @@ import java.util.regex.Pattern;
 public final class WynncraftClassMenu {
     public static final int MENU_SIZE = 54;
     public static final String TITLE = new String(Character.toChars(0xCFFD5)) + "\uE01F";
-    // The 2.2.6 potion model table moved the entire character selector block.
-    private static final List<Integer> BOOK_MODEL_OFFSETS = List.of(0, 10);
+    // Verified selector blocks in the original, 2.2.6 and December 2026 potion tables.
+    private static final List<Integer> BOOK_MODEL_OFFSETS = List.of(0, 10, 13);
     private static final List<Integer> CHARACTER_SLOTS = List.of(
             9, 10, 11, 18, 19, 20, 27, 28, 29, 36, 37, 38, 45, 46, 47);
     private static final Set<String> TYPES = Set.of("Archer", "Hunter", "Mage", "Dark Wizard",
