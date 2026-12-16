@@ -292,14 +292,18 @@ abstract class ChatComponentMixin implements ChatScreenshotSource {
                 message,
                 RalleClient.context().chatBehavior().removeChatSystemIndicators()
         );
-        if (RalleClient.context().chatScreenshots().stabilizesIncomingMessages()) {
+        var screenshots = RalleClient.context().chatScreenshots();
+        if (screenshots.stabilizesIncomingMessages()) {
+            if (!ralle$refreshingMessages) {
+                screenshots.deferLines(message.splitLines(minecraft.font, ralle$contentWidth(message)).size());
+            }
             callback.cancel();
             return;
         }
         if (!RalleClient.context().chatBehavior().projectionEnabled()) return;
 
         if (!ralle$refreshingMessages && ((ChatComponent) (Object) this).isChatFocused()
-                && (chatScrollbarPos > 0 || RalleClient.context().chatScreenshots().stabilizesIncomingMessages())) {
+                && chatScrollbarPos > 0) {
             int addedLineCount = message.splitLines(minecraft.font, ralle$contentWidth(message)).size();
             for (int line = 0; line < addedLineCount; line++) {
                 newMessageSinceScroll = true;
