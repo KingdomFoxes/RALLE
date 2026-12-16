@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
-import java.awt.Color;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntConsumer;
@@ -19,11 +18,11 @@ import java.util.function.IntConsumer;
 /** Reusable wheel-and-triangle HSV picker with RGB output. */
 public final class HsvWheelTrianglePicker extends BaseUIComponent {
     private static final AtomicInteger NEXT_TEXTURE_ID = new AtomicInteger();
-    private static final double TRIANGLE_OUTLINE_RADIUS = .9;
 
     private final int pickerSize;
     private final Identifier textureId;
     private final DynamicTexture texture;
+    private final HsvWheelRasterizer rasterizer;
     private HsvColorModel.Hsv hsv;
     private HsvColorModel.Hit dragging = HsvColorModel.Hit.NONE;
     private IntConsumer changed = ignored -> {};
@@ -32,8 +31,9 @@ public final class HsvWheelTrianglePicker extends BaseUIComponent {
         sizing(Sizing.fixed(size));
         pickerSize = size;
         hsv = HsvColorModel.fromRgb(rgb);
+        rasterizer = new HsvWheelRasterizer(size);
         var pixels = new NativeImage(size, size, true);
-        renderTexture(pixels);
+        rasterizer.renderAll(hsv.hue(), pixels);
         texture = new DynamicTexture(() -> "RALLE HSV color picker", pixels);
         textureId = Identifier.fromNamespaceAndPath(
                 "ralle", "dynamic/hsv_picker_" + NEXT_TEXTURE_ID.incrementAndGet());
@@ -68,9 +68,8 @@ public final class HsvWheelTrianglePicker extends BaseUIComponent {
         int markerX = x + (int) Math.round(center + Math.cos(wheelAngle) * ((inner + outer) / 2));
         int markerY = y + (int) Math.round(center + Math.sin(wheelAngle) * ((inner + outer) / 2));
         graphics.drawRectOutline(markerX - 2, markerY - 2, 5, 5, 0xFFFFFFFF);
-        var triangleMarker = HsvColorModel.triangleSelection(hsv, size);
-        int triangleX = x + (int) Math.round(triangleMarker.x());
-        int triangleY = y + (int) Math.round(triangleMarker.y());
+        int triangleX = x + (int) Math.round(HsvColorModel.triangleSelectionX(hsv, size));
+        int triangleY = y + (int) Math.round(HsvColorModel.triangleSelectionY(hsv, size));
         graphics.drawRectOutline(triangleX - 2, triangleY - 2, 5, 5, 0xFF080D16);
         graphics.drawRectOutline(triangleX - 3, triangleY - 3, 7, 7, 0xFFFFFFFF);
     }
@@ -117,58 +116,7 @@ public final class HsvWheelTrianglePicker extends BaseUIComponent {
     private void refreshTexture() {
         var pixels = texture.getPixels();
         if (pixels == null) return;
-        renderTexture(pixels);
+        rasterizer.renderTriangle(hsv.hue(), pixels);
         texture.upload();
-    }
-
-    private void renderTexture(NativeImage pixels) {
-        double center = pickerSize / 2d;
-        double outer = HsvColorModel.outerRadius(pickerSize);
-        double coloredOuter = HsvColorModel.coloredOuterRadius(pickerSize);
-        double inner = HsvColorModel.innerRadius(pickerSize);
-        var triangle = HsvColorModel.triangle(pickerSize);
-        for (int yy = 0; yy < pickerSize; yy++) {
-            for (int xx = 0; xx < pickerSize; xx++) {
-                double sampleX = xx + .5;
-                double sampleY = yy + .5;
-                double dx = sampleX - center;
-                double dy = sampleY - center;
-                double radius = Math.hypot(dx, dy);
-                int color = 0;
-                if (radius <= outer && radius > coloredOuter) {
-                    color = 0xFFFFFFFF;
-                } else if (radius <= coloredOuter && radius >= inner + 1) {
-                    double angle = Math.atan2(dy, dx);
-                    float hue = (float) ((angle / (Math.PI * 2) + 1.25) % 1d);
-                    color = 0xFF000000 | (Color.HSBtoRGB(hue, 1, 1) & 0xFFFFFF);
-                } else if (radius >= inner - 1 && radius < inner + 1) {
-                    color = 0xFFFFFFFF;
-                }
-
-                double edgeDistance = Math.min(
-                        distanceToSegment(sampleX, sampleY, triangle.hue(), triangle.white()),
-                        Math.min(
-                                distanceToSegment(sampleX, sampleY, triangle.white(), triangle.black()),
-                                distanceToSegment(sampleX, sampleY, triangle.black(), triangle.hue())
-                        )
-                );
-                if (edgeDistance <= TRIANGLE_OUTLINE_RADIUS) {
-                    color = 0xFFFFFFFF;
-                } else if (HsvColorModel.insideTriangle(sampleX, sampleY, pickerSize)) {
-                    var sample = HsvColorModel.updateTriangle(hsv, sampleX, sampleY, pickerSize);
-                    color = 0xFF000000 | HsvColorModel.toRgb(sample);
-                }
-                pixels.setPixel(xx, yy, color);
-            }
-        }
-    }
-
-    private static double distanceToSegment(double x, double y, HsvColorModel.Point start, HsvColorModel.Point end) {
-        double segmentX = end.x() - start.x();
-        double segmentY = end.y() - start.y();
-        double lengthSquared = segmentX * segmentX + segmentY * segmentY;
-        double progress = lengthSquared == 0 ? 0 : Math.clamp(
-                ((x - start.x()) * segmentX + (y - start.y()) * segmentY) / lengthSquared, 0, 1);
-        return Math.hypot(x - (start.x() + progress * segmentX), y - (start.y() + progress * segmentY));
     }
 }
