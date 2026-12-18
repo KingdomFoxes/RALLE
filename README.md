@@ -40,7 +40,7 @@ Kingdom Foxes' Wynncraft mod that embeds Raid LFGs In-game. Alongside many chat 
    * Territory Map
       * HQ Distance and Queue Estimate
    * Consumable Highlights
-* Supporter
+* Nameplates 
    * Material Resolution
    * Nameplate Color
    
