@@ -27,7 +27,7 @@ public final class LiquidMaterial {
     public static void fill(NameplateStyle style, double resolution, double timeSeconds,
                             int width, int height, int[] rgb) {
         checkResolution(resolution);
-        if (style == null || !Double.isFinite(timeSeconds)
+        if (style == null || style.effect() != NameplateStyle.Effect.LIQUID || !Double.isFinite(timeSeconds)
                 || width != width(resolution) || height != height(resolution)
                 || rgb == null || rgb.length < width * height) throw new IllegalArgumentException("Invalid material frame");
         double time = timeSeconds * SPEED;

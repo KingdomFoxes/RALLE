@@ -74,6 +74,10 @@ public final class ChatScreenshotService {
         return lifecycle.stabilizesIncomingMessages();
     }
 
+    public void deferLines(int count) {
+        lifecycle.deferLines(count);
+    }
+
     public boolean begin(ChatScreenshotSource source, double x, double y) {
         if (!enabled()) return false;
         cancel();
@@ -139,7 +143,7 @@ public final class ChatScreenshotService {
     }
 
     public void cancel() {
-        boolean wasActive = active();
+        int scroll = active() ? lifecycle.scrollAfterRefresh(source.ralle$screenshotScroll()) : -1;
         copyGeneration++;
         lifecycle.cancel();
         source = null;
@@ -149,7 +153,12 @@ public final class ChatScreenshotService {
         animationRange = null;
         autoscroll.reset();
         soundFeedback.reset();
-        if (wasActive && minecraft.gui != null) minecraft.gui.getChat().rescaleChat();
+        if (scroll >= 0 && minecraft.gui != null) {
+            var chat = minecraft.gui.getChat();
+            chat.rescaleChat();
+            // Vanilla resets scroll during rescale. Reapply it with normal history clamping.
+            if (scroll > 0) chat.scrollChat(scroll);
+        }
     }
 
     public boolean copyPreview() {

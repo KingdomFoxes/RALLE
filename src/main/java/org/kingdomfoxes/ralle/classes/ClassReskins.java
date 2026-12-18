@@ -17,11 +17,26 @@ final class ClassReskins {
     }
 
     static String classLine(String line) {
-        return line.startsWith(CLASS_FIELD) ? CLASS_FIELD + family(line.substring(CLASS_FIELD.length())) : line;
+        return switch (line) {
+            case "- Class: Hunter" -> "- Class: Archer";
+            case "- Class: Dark Wizard" -> "- Class: Mage";
+            case "- Class: Knight" -> "- Class: Warrior";
+            case "- Class: Ninja" -> "- Class: Assassin";
+            case "- Class: Skyseer" -> "- Class: Shaman";
+            default -> line;
+        };
     }
 
     static String type(ClassIdentity identity) {
-        var fields = identity.details().stream().filter(line -> line.startsWith(CLASS_FIELD)).toList();
-        return fields.size() == 1 ? fields.getFirst().substring(CLASS_FIELD.length()) : "";
+        String found = null;
+        var details = identity.details();
+        for (int i = 0, n = details.size(); i < n; i++) {
+            String line = details.get(i);
+            if (line.startsWith(CLASS_FIELD)) {
+                if (found != null) return "";
+                found = line;
+            }
+        }
+        return found == null ? "" : found.substring(CLASS_FIELD.length());
     }
 }

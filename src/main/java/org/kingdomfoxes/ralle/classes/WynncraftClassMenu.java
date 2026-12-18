@@ -4,11 +4,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
-import java.util.regex.Pattern;
 
 /** Decoder for the character book observed in the 2026-10-19 game captures.
  * The book has no character UUIDs. References require an exact normalized live evidence match;
@@ -17,13 +13,13 @@ import java.util.regex.Pattern;
 public final class WynncraftClassMenu {
     public static final int MENU_SIZE = 54;
     public static final String TITLE = new String(Character.toChars(0xCFFD5)) + "\uE01F";
-    // The 2.2.6 potion model table moved the entire character selector block.
-    private static final List<Integer> BOOK_MODEL_OFFSETS = List.of(0, 10);
-    private static final List<Integer> CHARACTER_SLOTS = List.of(
-            9, 10, 11, 18, 19, 20, 27, 28, 29, 36, 37, 38, 45, 46, 47);
+    // Verified selector blocks in the original, 2.2.6 and December 2026 potion tables.
+    private static final int[] BOOK_MODEL_OFFSETS = {0, 10, 13};
+    private static final int[] CHARACTER_SLOTS = {
+            9, 10, 11, 18, 19, 20, 27, 28, 29, 36, 37, 38, 45, 46, 47};
+    private static final String[] PROGRESS_FIELDS = {"- Time Played: ", "- Location: ", "- Level: "};
     private static final Set<String> TYPES = Set.of("Archer", "Hunter", "Mage", "Dark Wizard",
             "Warrior", "Knight", "Assassin", "Ninja", "Shaman", "Skyseer");
-    private static final Pattern LEGACY = Pattern.compile("§.");
 
     public record Result(List<ClassCharacter> characters, Map<String, Integer> slots,
                          Map<String, String> evidence, boolean complete, Map<String, String> legacyReferences,
@@ -40,9 +36,12 @@ public final class WynncraftClassMenu {
             reference = canonicalReference(reference);
             String fingerprint = evidence.get(reference);
             Integer slot = slots.get(reference);
-            if (!complete || slot == null || fingerprint == null
-                    || evidence.values().stream().filter(fingerprint::equals).count() != 1) return OptionalInt.empty();
-            return OptionalInt.of(slot);
+            if (!complete || slot == null || fingerprint == null) return OptionalInt.empty();
+            int matches = 0;
+            for (String value : evidence.values()) {
+                if (fingerprint.equals(value) && ++matches > 1) return OptionalInt.empty();
+            }
+            return matches == 1 ? OptionalInt.of(slot) : OptionalInt.empty();
         }
 
         public String matchStatus(String reference) {
@@ -56,20 +55,33 @@ public final class WynncraftClassMenu {
     private WynncraftClassMenu() {}
     public static boolean matchesTitle(String title) { return TITLE.equals(title); }
     public static int characterNumber(String reference) {
-        if (!reference.startsWith(ClassCharacter.OBSERVATION_PREFIX)) return -1;
-        try {
-            int number = CHARACTER_SLOTS.indexOf(Integer.parseInt(reference.split(":", 3)[1]));
-            return number < 0 ? -1 : number + 1;
-        } catch (RuntimeException invalid) { return -1; }
+        if (reference == null || !reference.startsWith(ClassCharacter.OBSERVATION_PREFIX)) return -1;
+        int start = ClassCharacter.OBSERVATION_PREFIX.length();
+        int colon = reference.indexOf(':', start);
+        if (colon <= start) return -1;
+        int slot = 0;
+        for (int i = start; i < colon; i++) {
+            char c = reference.charAt(i);
+            if (c < '0' || c > '9') return -1;
+            slot = slot * 10 + (c - '0');
+            if (slot >= MENU_SIZE) return -1;
+        }
+        int number = slotIndex(slot);
+        return number < 0 ? -1 : number + 1;
     }
 
     public static int bookSlot(ClassCharacter character) {
         if (character.book() != null) return character.book().slot();
         int number = characterNumber(character.id());
-        return number < 0 ? -1 : CHARACTER_SLOTS.get(number - 1);
+        return number < 0 ? -1 : CHARACTER_SLOTS[number - 1];
     }
 
-    public static int characterNumber(ClassCharacter character) { return CHARACTER_SLOTS.indexOf(bookSlot(character)) + 1; }
+    public static int characterNumber(ClassCharacter character) { return slotIndex(bookSlot(character)) + 1; }
+
+    private static int slotIndex(int slot) {
+        for (int i = 0; i < CHARACTER_SLOTS.length; i++) if (CHARACTER_SLOTS[i] == slot) return i;
+        return -1;
+    }
 
     /** Reads only controls, allowing the prerequisite to be checked before character discovery is enabled. */
     public static Optional<Boolean> autoOpenState(String title, List<ItemStack> items) {
@@ -100,106 +112,200 @@ public final class WynncraftClassMenu {
         var controls = controls(title, items);
         if (controls.isEmpty()) return Optional.empty();
         var book = controls.get();
-        var characters = new ArrayList<ClassCharacter>();
-        var slots = new LinkedHashMap<String, Integer>();
-        var evidence = new LinkedHashMap<String, String>();
-        var legacyReferences = new LinkedHashMap<String, String>();
+        var characters = new ArrayList<ClassCharacter>(CHARACTER_SLOTS.length);
+        var legacyReferences = new LinkedHashMap<String, String>(CHARACTER_SLOTS.length * 4);
         boolean complete = true;
+
         for (int slot : CHARACTER_SLOTS) {
             var item = items.get(slot);
             if (marker(item, "Create a Character", 562 + book.modelOffset())
                     || marker(item, "Locked Character Slot", 585 + book.modelOffset())) continue;
-            var character = character(slot, item);
-            if (character == null) { complete = false; continue; }
+            var decoded = decodeSlot(slot, item);
+            if (decoded == null) { complete = false; continue; }
+            var character = decoded.character;
             characters.add(character);
-            slots.put(character.id(), slot);
-            legacyReferences.put(ClassCharacter.OBSERVATION_PREFIX + slot + ":" + digest(slot + "\n" + rawEvidence(item)), character.id());
-            legacyReferences.put(ClassCharacter.OBSERVATION_PREFIX + slot + ":" + digest(slot + "\n" + evidence(item)), character.id());
+
+            String slotPrefix = ClassCharacter.OBSERVATION_PREFIX + slot + ":";
+            legacyReferences.put(slotPrefix + ClassIdentity.sha256Hex(
+                    slot + "\n" + decoded.model + "\n" + decoded.name + "\n" + decoded.joinedRawLines), character.id());
+            legacyReferences.put(slotPrefix + ClassIdentity.sha256Hex(
+                    slot + "\n" + decoded.model + "\n" + decoded.tint + "\n" + decoded.name + "\n" + decoded.joinedNormalizedLines), character.id());
             // Only the old hash itself proves continuity: matching slot/name/type is insufficient.
-            for (var old : saved) {
-                if (old.sprite() == null || characterNumber(old.id()) != characterNumber(character.id())) continue;
-                String oldHash = ClassCharacter.OBSERVATION_PREFIX + slot + ":"
-                        + digest(slot + "\n" + evidence(item, old.sprite()));
+            for (int i = 0, n = saved.size(); i < n; i++) {
+                var old = saved.get(i);
+                if (old.sprite() == null || !isLegacyV1SlotReference(old.id(), slotPrefix)) continue;
+                String oldHash = slotPrefix + ClassIdentity.sha256Hex(
+                        slot + "\n" + old.sprite().model() + "\n" + old.sprite().tint() + "\n" + decoded.name + "\n" + decoded.joinedNormalizedLines);
                 if (old.id().equals(oldHash)) legacyReferences.put(old.id(), character.id());
             }
         }
-        var matched = ClassRosterMatcher.match(characters, saved, complete);
-        var references = new HashMap<String, String>();
-        slots.clear();
-        for (int i = 0; i < matched.size(); i++) {
+
+        var matchOutput = ClassRosterMatcher.matchWithEvidence(characters, saved, complete, null);
+        var matched = matchOutput.characters();
+        var references = new HashMap<String, String>(Math.max(4, matched.size() * 2));
+        var slots = new LinkedHashMap<String, Integer>(Math.max(4, matched.size() * 2));
+        for (int i = 0, n = matched.size(); i < n; i++) {
             var character = matched.get(i);
             references.put(characters.get(i).id(), character.id());
             slots.put(character.id(), character.book().slot());
-            evidence.put(character.id(), ClassRosterMatcher.witness(character));
         }
         legacyReferences.replaceAll((old, target) -> references.get(target));
-        var provisional = new HashSet<String>();
-        if (!complete) for (var character : matched) {
-            if (saved.stream().noneMatch(c -> c.id().equals(character.id()))
-                    && saved.stream().anyMatch(c -> c.identity() != null && character.identity().forMatching().equals(c.identity().forMatching())))
-                provisional.add(character.id());
+        Set<String> provisional = Set.of();
+        if (!complete && !saved.isEmpty() && !matched.isEmpty()) {
+            var savedIds = new HashSet<String>(saved.size() * 2);
+            var savedIdentities = new HashSet<ClassIdentity>(saved.size() * 2);
+            for (int i = 0, n = saved.size(); i < n; i++) {
+                var c = saved.get(i);
+                savedIds.add(c.id());
+                if (c.identity() != null) savedIdentities.add(c.identity().forMatching());
+            }
+            var provisionalSet = new HashSet<String>();
+            for (int i = 0, n = matched.size(); i < n; i++) {
+                var character = matched.get(i);
+                if (!savedIds.contains(character.id())
+                        && savedIdentities.contains(character.identity().forMatching())) {
+                    provisionalSet.add(character.id());
+                }
+            }
+            provisional = provisionalSet;
         }
-        return Optional.of(new Result(matched, slots, evidence, complete, legacyReferences,
+        return Optional.of(new Result(matched, slots, matchOutput.evidence(), complete, legacyReferences,
                 book.autoOpenEnabled(), provisional));
     }
 
-    private static ClassCharacter character(int slot, ItemStack item) {
+    private record DecodedSlot(
+            ClassCharacter character,
+            String name,
+            float model,
+            int tint,
+            String joinedRawLines,
+            String joinedNormalizedLines
+    ) {}
+
+    private static DecodedSlot decodeSlot(int slot, ItemStack item) {
         if (item == null || !item.is(Items.POTION)) return null;
         var lore = item.get(DataComponents.LORE);
-        if (lore == null || lore.lines().size() > 32) return null;
-        var lines = lore.lines().stream().map(line -> clean(line.getString())).toList();
-        if (!lines.contains("Left-Click to Select") || !lines.contains("Right-Click to Edit")) return null;
-        var classes = lines.stream().filter(line -> line.startsWith("- Class: "))
-                .map(line -> line.substring(9)).toList();
-        if (classes.size() != 1 || !TYPES.contains(classes.getFirst())) return null;
-        // Required observed fields also prevent incomplete per-slot updates from creating entries.
-        for (String required : List.of("- Time Played: ", "- Location: ", "- Level: "))
-            if (lines.stream().filter(line -> line.startsWith(required) && line.length() > required.length()).count() != 1)
-                return null;
-        String type = classes.getFirst();
-        String name = name(item);
-        if (name.isBlank() || name.length() > 128 || lines.stream().anyMatch(line -> line.length() > 512)) return null;
-        var model = item.get(DataComponents.CUSTOM_MODEL_DATA);
-        if (model == null || model.floats().size() != 1 || !Float.isFinite(model.floats().getFirst())) return null;
-        var identity = new ClassIdentity(name, normalizedLines(item).stream().filter(line -> !line.isBlank()).toList());
-        String reference = identity.reference(slot);
-        var potion = item.get(DataComponents.POTION_CONTENTS);
-        int tint = potion == null ? 0xFFFFFF : potion.customColor().orElse(0xFFFFFF);
-        return new ClassCharacter(reference, type, name.equals(type) ? "" : name,
-                new ClassSprite(model.floats().getFirst(), tint), identity,
-                new ClassBookObservation(slot, lines.stream().filter(line -> !line.isBlank()).toList()));
-    }
+        if (lore == null) return null;
+        var loreLines = lore.lines();
+        int lineCount = loreLines.size();
+        if (lineCount > 32) return null;
 
-    private static String evidence(ItemStack item) {
-        var potion = item.get(DataComponents.POTION_CONTENTS);
-        return evidence(item, new ClassSprite(item.get(DataComponents.CUSTOM_MODEL_DATA).floats().getFirst(),
-                potion == null ? 0xFFFFFF : potion.customColor().orElse(0xFFFFFF)));
-    }
+        var cleaned = new String[lineCount];
+        boolean hasSelect = false;
+        boolean hasEdit = false;
+        String type = null;
+        int classCount = 0;
+        int timePlayedCount = 0;
+        int locationCount = 0;
+        int levelCount = 0;
+        int nonBlankCount = 0;
 
-    /** v1 hash input is retained exactly for evidence-proven migration, including blank lines. */
-    private static String evidence(ItemStack item, ClassSprite sprite) {
-        return sprite.model() + "\n" + sprite.tint() + "\n" + name(item) + "\n" + String.join("\n", normalizedLines(item));
-    }
-
-    private static List<String> normalizedLines(ItemStack item) {
-        var lines = new ArrayList<>(item.get(DataComponents.LORE).lines().stream().map(line -> clean(line.getString())).toList());
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            for (String field : List.of("- Time Played: ", "- Location: ", "- Level: "))
-                if (line.startsWith(field)) lines.set(i, field + "<progress>");
-            if (line.equals("Content Progress") && i + 2 < lines.size()
-                    && lines.get(i + 1).matches("\\[[|0-9.% ]+\\]") && lines.get(i + 2).matches("[0-9]+ of [0-9]+")) {
-                lines.set(i + 1, "<content progress>");
-                lines.set(i + 2, "<content count>");
+        for (int i = 0; i < lineCount; i++) {
+            String line = clean(loreLines.get(i).getString());
+            if (line.length() > 512) return null;
+            cleaned[i] = line;
+            if (!line.isBlank()) nonBlankCount++;
+            if (line.equals("Left-Click to Select")) hasSelect = true;
+            else if (line.equals("Right-Click to Edit")) hasEdit = true;
+            else if (line.startsWith("- Class: ")) {
+                type = line.substring(9);
+                classCount++;
+            } else if (line.startsWith(PROGRESS_FIELDS[0]) && line.length() > PROGRESS_FIELDS[0].length()) {
+                timePlayedCount++;
+            } else if (line.startsWith(PROGRESS_FIELDS[1]) && line.length() > PROGRESS_FIELDS[1].length()) {
+                locationCount++;
+            } else if (line.startsWith(PROGRESS_FIELDS[2]) && line.length() > PROGRESS_FIELDS[2].length()) {
+                levelCount++;
             }
         }
-        return lines;
+        // Required observed fields also prevent incomplete per-slot updates from creating entries.
+        if (!hasSelect || !hasEdit || classCount != 1 || !TYPES.contains(type)
+                || timePlayedCount != 1 || locationCount != 1 || levelCount != 1) {
+            return null;
+        }
+
+        String name = name(item);
+        if (name.isBlank() || name.length() > 128) return null;
+        var modelData = item.get(DataComponents.CUSTOM_MODEL_DATA);
+        if (modelData == null || modelData.floats().size() != 1) return null;
+        float model = modelData.floats().getFirst();
+        if (!Float.isFinite(model)) return null;
+
+        var normalized = cleaned.clone();
+        for (int i = 0; i < lineCount; i++) {
+            String line = normalized[i];
+            for (String field : PROGRESS_FIELDS) {
+                if (line.startsWith(field)) {
+                    normalized[i] = field + "<progress>";
+                    break;
+                }
+            }
+            if (line.equals("Content Progress") && i + 2 < lineCount
+                    && matchesProgressBar(normalized[i + 1]) && matchesContentCount(normalized[i + 2])) {
+                normalized[i + 1] = "<content progress>";
+                normalized[i + 2] = "<content count>";
+            }
+        }
+
+        var nonBlankProgress = new String[nonBlankCount];
+        var nonBlankDetails = new ArrayList<String>(nonBlankCount);
+        int pIdx = 0;
+        for (int i = 0; i < lineCount; i++) {
+            if (!cleaned[i].isBlank()) nonBlankProgress[pIdx++] = cleaned[i];
+            if (!normalized[i].isBlank()) nonBlankDetails.add(normalized[i]);
+        }
+
+        var identity = new ClassIdentity(name, List.copyOf(nonBlankDetails));
+        String tempReference = "slot:" + slot;
+        var potion = item.get(DataComponents.POTION_CONTENTS);
+        int tint = potion == null ? 0xFFFFFF : potion.customColor().orElse(0xFFFFFF);
+        var character = new ClassCharacter(tempReference, type, name.equals(type) ? "" : name,
+                new ClassSprite(model, tint), identity,
+                new ClassBookObservation(slot, List.of(nonBlankProgress)));
+        return new DecodedSlot(character, name, model, tint,
+                joinLines(cleaned), joinLines(normalized));
     }
 
-    /** Historical full-item hash, used only to prove migration of an existing old reference. */
-    private static String rawEvidence(ItemStack item) {
-        return item.get(DataComponents.CUSTOM_MODEL_DATA).floats().getFirst() + "\n" + name(item) + "\n"
-                + String.join("\n", item.get(DataComponents.LORE).lines().stream().map(line -> clean(line.getString())).toList());
+    private static boolean isLegacyV1SlotReference(String reference, String slotPrefix) {
+        if (!reference.startsWith(slotPrefix)) return false;
+        int start = slotPrefix.length();
+        if (reference.length() - start != 64) return false;
+        for (int i = start; i < reference.length(); i++) {
+            char c = reference.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        }
+        return true;
+    }
+
+    private static String joinLines(String[] lines) {
+        if (lines.length == 0) return "";
+        int length = lines.length - 1;
+        for (String line : lines) length += line.length();
+        var sb = new StringBuilder(length);
+        sb.append(lines[0]);
+        for (int i = 1; i < lines.length; i++) sb.append('\n').append(lines[i]);
+        return sb.toString();
+    }
+
+    private static boolean matchesProgressBar(String line) {
+        int len = line.length();
+        if (len < 3 || line.charAt(0) != '[' || line.charAt(len - 1) != ']') return false;
+        for (int i = 1; i < len - 1; i++) {
+            char c = line.charAt(i);
+            if (!(c == '|' || (c >= '0' && c <= '9') || c == '.' || c == '%' || c == ' ')) return false;
+        }
+        return true;
+    }
+
+    private static boolean matchesContentCount(String line) {
+        int len = line.length();
+        int i = 0;
+        while (i < len && line.charAt(i) >= '0' && line.charAt(i) <= '9') i++;
+        if (i == 0 || !line.startsWith(" of ", i)) return false;
+        i += 4;
+        int secondStart = i;
+        while (i < len && line.charAt(i) >= '0' && line.charAt(i) <= '9') i++;
+        return i > secondStart && i == len;
     }
 
     private static boolean marker(ItemStack item, String title, float modelNumber) {
@@ -207,21 +313,47 @@ public final class WynncraftClassMenu {
         var model = item.get(DataComponents.CUSTOM_MODEL_DATA);
         return model != null && model.floats().size() == 1 && model.floats().getFirst() == modelNumber;
     }
+
     private static String name(ItemStack item) {
         var name = item.get(DataComponents.CUSTOM_NAME);
         return name == null ? "" : clean(name.getString());
     }
+
     private static String clean(String text) {
-        var plain = LEGACY.matcher(text).replaceAll("");
-        var result = new StringBuilder();
-        plain.codePoints().filter(cp -> Character.getType(cp) != Character.PRIVATE_USE
-                && Character.getType(cp) != Character.UNASSIGNED && Character.getType(cp) != Character.SURROGATE
-                && !Character.isISOControl(cp) && Character.getType(cp) != Character.FORMAT)
-                .forEach(result::appendCodePoint);
+        int len = text.length();
+        boolean needsFilter = false;
+        for (int i = 0; i < len; i++) {
+            char c = text.charAt(i);
+            if (c < 0x20 || c > 0x7E) {
+                needsFilter = true;
+                break;
+            }
+        }
+        if (!needsFilter) return text.strip();
+
+        var result = new StringBuilder(len);
+        int i = 0;
+        while (i < len) {
+            char c = text.charAt(i);
+            if (c == '§' && i + 1 < len && !isRegexLineTerminator(text.charAt(i + 1))) {
+                i += 2;
+                continue;
+            }
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            int type = Character.getType(cp);
+            if (type != Character.PRIVATE_USE
+                    && type != Character.UNASSIGNED
+                    && type != Character.SURROGATE
+                    && type != Character.FORMAT
+                    && !Character.isISOControl(cp)) {
+                result.appendCodePoint(cp);
+            }
+        }
         return result.toString().strip();
     }
-    private static String digest(String evidence) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(evidence.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+
+    private static boolean isRegexLineTerminator(char c) {
+        return c == '\n' || c == '\r' || c == '\u0085' || c == '\u2028' || c == '\u2029';
     }
 }

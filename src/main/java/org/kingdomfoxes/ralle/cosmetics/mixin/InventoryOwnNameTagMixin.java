@@ -10,6 +10,8 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.LivingEntity;
 import org.kingdomfoxes.ralle.cosmetics.OwnNameTagPreview;
+import org.kingdomfoxes.ralle.cosmetics.CosmeticAvatarState;
+import org.kingdomfoxes.ralle.cosmetics.LiquidComponentTint;
 import org.kingdomfoxes.ralle.cosmetics.InventoryNameTagBounds;
 import org.kingdomfoxes.ralle.cosmetics.OwnNameTagVisibility;
 import org.kingdomfoxes.ralle.cosmetics.WorldNameplateBounds;
@@ -35,7 +37,10 @@ abstract class InventoryOwnNameTagMixin {
         var client = Minecraft.getInstance();
         if (entity == client.player && state.nameTag != null && OwnNameTagVisibility.enabled()) {
             boolean extraEars = state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar && avatar.showExtraEars;
-            int width = WorldNameplateBounds.measure(client.font, state.nameTag, extraEars).centeredOuterWidth();
+            var label = state.nameTag;
+            if (state instanceof CosmeticAvatarState decorated && LiquidComponentTint.custom(decorated.ralle$style()))
+                label = LiquidComponentTint.lettering(label, decorated.ralle$ign(), decorated.ralle$style(), 0);
+            int width = WorldNameplateBounds.measure(client.font, label, extraEars).centeredOuterWidth();
             if (state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar && avatar.scoreText != null)
                 width = Math.max(width, client.font.width(avatar.scoreText));
             var bounds = new InventoryNameTagBounds(left, top, right, bottom)

@@ -763,6 +763,8 @@ public final class RalleSettingsScreen extends BaseOwoScreen<FlowLayout> {
         if (!savingNameplateColor && nameplateColorSaveFailed) return RalleTheme.dropdownLabel(Component.translatable("ralle.cosmetics.color.failed.short"));
         if (savingNameplateColor) return RalleTheme.ui(Component.translatable("ralle.cosmetics.color.saving"));
         var identity = cosmetics.cached(minecraft.getUser().getProfileId());
+        if (identity != null && identity.missingStyle())
+            return RalleTheme.dropdownLabel(Component.translatable("ralle.cosmetics.color.missing"));
         return RalleTheme.dropdownLabel(identity != null && identity.selectedStyle() != null
                 ? Component.literal(identity.selectedStyle().label())
                 : Component.translatable("ralle.cosmetics.color.none"));

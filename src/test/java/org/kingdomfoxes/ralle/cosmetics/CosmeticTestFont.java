@@ -18,12 +18,12 @@ import org.joml.Matrix4f;
 import java.util.function.IntConsumer;
 
 /** Exercise Minecraft's real text preparation without a GPU, including an icon with a small advance. */
-final class CosmeticTestFont {
-    static Font create() {
+public final class CosmeticTestFont {
+    public static Font create() {
         return create(shadow -> {});
     }
 
-    static Font create(IntConsumer shadowColors) {
+    public static Font create(IntConsumer shadowColors) {
         var source = new GlyphSource() {
             @Override public BakedGlyph getGlyph(int codepoint) {
                 boolean icon = codepoint == 0xe001;

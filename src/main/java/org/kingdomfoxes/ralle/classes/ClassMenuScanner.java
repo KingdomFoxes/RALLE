@@ -63,8 +63,9 @@ public final class ClassMenuScanner {
         var menu = minecraft.player.containerMenu;
         if (menu == minecraft.player.inventoryMenu || menu.containerId != openedId
                 || menu.slots.size() < WynncraftClassMenu.MENU_SIZE) return java.util.Optional.empty();
-        return WynncraftClassMenu.decode(title, menu.slots.stream().limit(WynncraftClassMenu.MENU_SIZE)
-                .map(slot -> slot.getItem()).toList(), store.account(minecraft.getUser().getProfileId()).characters()).map(result -> {
+        var items = new java.util.ArrayList<net.minecraft.world.item.ItemStack>(WynncraftClassMenu.MENU_SIZE);
+        for (int i = 0; i < WynncraftClassMenu.MENU_SIZE; i++) items.add(menu.slots.get(i).getItem());
+        return WynncraftClassMenu.decode(title, items, store.account(minecraft.getUser().getProfileId()).characters()).map(result -> {
                     autoOpenObserved(minecraft.getUser().getProfileId(), result.autoOpenEnabled());
                     return new LiveMenu(menu.containerId, result);
                 });

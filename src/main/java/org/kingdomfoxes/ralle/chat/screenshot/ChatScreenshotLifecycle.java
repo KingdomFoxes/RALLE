@@ -6,6 +6,16 @@ import static org.kingdomfoxes.ralle.chat.screenshot.ChatScreenshotService.State
 final class ChatScreenshotLifecycle {
     private State state = State.IDLE;
     private long copiedFadeStartedAt;
+    private int deferredLines;
+
+    void deferLines(int count) {
+        deferredLines += count;
+    }
+
+    // Follow live chat at zero. In history, keep the same row even as new lines arrive.
+    int scrollAfterRefresh(int currentScroll) {
+        return currentScroll == 0 ? 0 : currentScroll + deferredLines;
+    }
 
     State state() {
         return state;
@@ -45,6 +55,7 @@ final class ChatScreenshotLifecycle {
 
     void cancel() {
         state = State.IDLE;
+        deferredLines = 0;
         copiedFadeStartedAt = 0L;
     }
 

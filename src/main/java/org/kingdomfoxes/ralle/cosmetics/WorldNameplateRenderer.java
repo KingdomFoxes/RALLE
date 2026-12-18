@@ -9,25 +9,30 @@ import net.minecraft.resources.Identifier;
 
 /** Material geometry in an already transformed nametag pose, behind the actual final glyphs. */
 public final class WorldNameplateRenderer {
-    private static final float DEPTH = -0.005F;
+    private static final float DEPTH = -0.03F;
     private WorldNameplateRenderer() {}
 
     public static void submit(OrderedSubmitNodeCollector collector, PoseStack pose, Identifier texture,
                               WorldNameplateBounds bounds, boolean seeThrough, int light) {
+        submit(collector, pose, texture, bounds, seeThrough, light, 1f);
+    }
+
+    public static void submit(OrderedSubmitNodeCollector collector, PoseStack pose, Identifier texture,
+                              WorldNameplateBounds bounds, boolean seeThrough, int light, float uMax) {
         if (seeThrough) {
-            fill(collector, pose, RenderTypes.textSeeThrough(texture), bounds, light, 0x80ffffff);
+            fill(collector, pose, RenderTypes.textSeeThrough(texture), bounds, uMax, light, 0x80ffffff);
             border(collector, pose, RenderTypes.textBackgroundSeeThrough(), bounds, light, 0x80ffffff);
         }
-        fill(collector, pose, RenderTypes.text(texture), bounds, light, 0xffffffff);
+        fill(collector, pose, RenderTypes.text(texture), bounds, uMax, light, 0xffffffff);
         border(collector, pose, RenderTypes.textBackground(), bounds, light, 0xffffffff);
     }
 
     private static void fill(OrderedSubmitNodeCollector collector, PoseStack pose, RenderType renderType,
-                              WorldNameplateBounds bounds, int light, int tint) {
+                              WorldNameplateBounds bounds, float uMax, int light, int tint) {
         collector.submitCustomGeometry(pose, renderType, (matrix, vertices) -> {
             vertices.addVertex(matrix, bounds.left(), bounds.bottom(), DEPTH).setColor(tint).setUv(0, 1).setLight(light);
-            vertices.addVertex(matrix, bounds.right(), bounds.bottom(), DEPTH).setColor(tint).setUv(1, 1).setLight(light);
-            vertices.addVertex(matrix, bounds.right(), bounds.top(), DEPTH).setColor(tint).setUv(1, 0).setLight(light);
+            vertices.addVertex(matrix, bounds.right(), bounds.bottom(), DEPTH).setColor(tint).setUv(uMax, 1).setLight(light);
+            vertices.addVertex(matrix, bounds.right(), bounds.top(), DEPTH).setColor(tint).setUv(uMax, 0).setLight(light);
             vertices.addVertex(matrix, bounds.left(), bounds.top(), DEPTH).setColor(tint).setUv(0, 0).setLight(light);
         });
     }

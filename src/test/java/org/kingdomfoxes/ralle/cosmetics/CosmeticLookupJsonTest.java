@@ -43,6 +43,20 @@ class CosmeticLookupJsonTest {
         var result = CosmeticLookupJson.decode(body, List.of(PLAYER));
         assertEquals(Duration.ofSeconds(30), result.ttl());
         assertEquals("supporter-gold", result.players().getFirst().selectedStyle().id());
+        var future = CosmeticLookupJson.decode(body.replace("supporter-gold", "future-style"), List.of(PLAYER))
+                .players().getFirst();
+        assertSame(NameplateStyle.MISSING, future.selectedStyle());
+        assertTrue(future.missingStyle());
+        var checker = new CosmeticIdentity(PLAYER, future.grants(), "nothings-okay", 2);
+        assertSame(future.selectedStyle(), checker.selectedStyle());
+        assertFalse(checker.missingStyle());
+        assertFalse(CosmeticIdentity.neutral(PLAYER, 3).missingStyle());
+        assertEquals("future-style", future.selectedStyleId());
+        assertFalse(NameplateStyle.allowed("future-style", future.grants()));
+        assertThrows(IllegalArgumentException.class, () -> CosmeticLookupJson.decode(
+                body.replace("supporter-gold", "../texture"), List.of(PLAYER)));
+        assertThrows(IllegalArgumentException.class, () -> CosmeticLookupJson.decode(
+                body.replace("supporter-gold", "future-style").replace("[\"supporter\"]", "[]"), List.of(PLAYER)));
         assertThrows(IllegalArgumentException.class,
                 () -> CosmeticLookupJson.decode(body.replace("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
                         "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), List.of(PLAYER)));

@@ -34,6 +34,23 @@ class ChatScreenshotLifecycleTest {
     }
 
     @Test
+    void singleLineCopyKeepsScrolledHistoryThroughFadeAndDeferredWraps() {
+        var lifecycle = new ChatScreenshotLifecycle();
+        lifecycle.beginDragging();
+        lifecycle.showPreview();
+        lifecycle.beginCopying();
+        lifecycle.copySucceeded(1000);
+        assertEquals(17, lifecycle.scrollAfterRefresh(17));
+        lifecycle.deferLines(3);
+        lifecycle.deferLines(1);
+        assertEquals(21, lifecycle.scrollAfterRefresh(17));
+        assertEquals(0, lifecycle.scrollAfterRefresh(0));
+        lifecycle.cancel();
+        lifecycle.beginDragging();
+        assertEquals(17, lifecycle.scrollAfterRefresh(17));
+    }
+
+    @Test
     void failedCopyReturnsToRetryablePreviewWithoutFading() {
         var lifecycle = new ChatScreenshotLifecycle();
         lifecycle.beginDragging();

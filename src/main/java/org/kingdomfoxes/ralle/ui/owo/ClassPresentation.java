@@ -21,7 +21,9 @@ import java.util.Optional;
 /** Uses Minecraft's normal item renderer so the active Wynncraft pack supplies its own class sprite. */
 public final class ClassPresentation {
     private static final String ICON_PATH = "item/wynn/gui/character_select/icon/";
-    // The cached packs use this order at 575–584 and 585–594, respectively.
+    // Historical book tables overlap. A selector already provided by the active pack
+    // must pass through unchanged, even if it meant different artwork in an older pack.
+    private static final List<Integer> ICON_BASES = List.of(575, 585, 588);
     private static final List<String> ICONS = List.of("archer", "assassin", "dark_wizard", "hunter", "knight",
             "mage", "ninja", "shaman", "skyseer", "warrior");
     private static PackResources iconPack;
@@ -38,10 +40,14 @@ public final class ClassPresentation {
         if (character == null || character.sprite() == null) return new ItemStack(Items.PAPER);
         var sprite = character.sprite();
         Float model = sprite.model();
-        int index = model.intValue() - 575;
-        if (model == model.intValue() && index >= 0 && index < 2 * ICONS.size()) {
-            model = selectors.get(ICONS.get(index % ICONS.size()));
-            if (model == null) return new ItemStack(Items.PAPER);
+        if (model == model.intValue() && !selectors.containsValue(model)) {
+            for (int base : ICON_BASES) {
+                int index = model.intValue() - base;
+                if (index < 0 || index >= ICONS.size()) continue;
+                model = selectors.get(ICONS.get(index));
+                if (model == null) return new ItemStack(Items.PAPER);
+                break;
+            }
         }
         var item = new ItemStack(Items.POTION);
         item.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(List.of(model), List.of(), List.of(), List.of()));

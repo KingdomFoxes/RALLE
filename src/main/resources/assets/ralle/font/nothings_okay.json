@@ -1,0 +1,19 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "ralle:font/nothings_okay.png",
+      "height": 9,
+      "ascent": 7,
+      "chars": [
+        "ABCDEFGHI",
+        "JKLMNOPQR",
+        "STUVWXYZa",
+        "bcdefghij",
+        "klmnopqrs",
+        "tuvwxyz01",
+        "23456789_"
+      ]
+    }
+  ]
+}

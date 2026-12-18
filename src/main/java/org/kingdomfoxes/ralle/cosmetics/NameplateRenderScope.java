@@ -33,6 +33,7 @@ public final class NameplateRenderScope implements AutoCloseable {
     }
 
     public static NameplateRenderScope current() { return CURRENT.get(); }
+    public String ign() { return ign; }
     public NameplateStyle style() { return style; }
     public CosmeticAppearance appearance() { return appearance; }
     public SubmitNodeCollector collector() { return collector; }
@@ -44,10 +45,16 @@ public final class NameplateRenderScope implements AutoCloseable {
                 || label == null || label == score || submittingLabel != null) return false;
         if (label == originalLabel) return true;
         if (ign == null || ign.isEmpty()) return false;
-        String plain = StringDecomposer.getPlainText(label);
-        int start = plain.indexOf(ign), end = start + ign.length();
-        return start >= 0 && (start == 0 || !usernameCharacter(plain.charAt(start - 1)))
-                && (end == plain.length() || !usernameCharacter(plain.charAt(end)));
+        return usernameStart(StringDecomposer.getPlainText(label), ign) >= 0;
+    }
+
+    static int usernameStart(String plain, String ign) {
+        for (int start = plain.indexOf(ign); start >= 0; start = plain.indexOf(ign, start + 1)) {
+            int end = start + ign.length();
+            if ((start == 0 || !usernameCharacter(plain.charAt(start - 1)))
+                    && (end == plain.length() || !usernameCharacter(plain.charAt(end)))) return start;
+        }
+        return -1;
     }
 
     private static boolean usernameCharacter(char value) {
