@@ -22,8 +22,8 @@ void main() {
         luma(texCoord + vec2(-stepUv.x, stepUv.y))
     ) * 0.125;
 
-    // Crush into stark, absurd full-black / full-white while keeping silhouettes legible in dark or bright scenes.
+    // Crush into stark, inverted full-white / full-black while keeping silhouettes legible in dark or bright scenes.
     float boosted = center + (center - localAvg) * 0.65;
-    float bw = smoothstep(0.36, 0.39, boosted);
+    float bw = 1.0 - smoothstep(0.36, 0.39, boosted);
     fragColor = vec4(vec3(bw), 1.0);
 }
