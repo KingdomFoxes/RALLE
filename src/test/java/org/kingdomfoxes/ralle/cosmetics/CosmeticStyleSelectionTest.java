@@ -57,6 +57,12 @@ class CosmeticStyleSelectionTest {
         gateway.mutation.complete(new CosmeticIdentity(UUID.randomUUID(), Set.of("supporter"), "supporter-gold", 2));
         assertThrows(CompletionException.class, request::join);
         assertEquals(1, cache.cached(account).revision());
+
+        gateway.mutation = new CompletableFuture<>();
+        var mismatch = selection.select("despite");
+        gateway.mutation.complete(new CosmeticIdentity(account, Set.of("supporter"), "future-style", 2));
+        assertThrows(CompletionException.class, mismatch::join);
+        assertEquals(original, cache.cached(account));
     }
 
     @Test void noneWaitsForFoxAcceptanceAndCanBeReplacedWithAColor() {

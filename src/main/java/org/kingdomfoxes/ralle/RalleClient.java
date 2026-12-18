@@ -168,7 +168,7 @@ public final class RalleClient implements ClientModInitializer {
                 new HttpCosmeticSelfGateway(), new MinecraftSessionProofAdapter(minecraft),
                 cosmeticDirectory, () -> true,
                 () -> minecraft.getUser().getProfileId(), () -> minecraft.getUser().getName());
-        var cosmeticTextures = new LiquidMaterialTextures(minecraft);
+        var cosmeticTextures = new NameplateTextures(minecraft);
         var cosmeticReloadPending = new java.util.concurrent.atomic.AtomicBoolean();
         net.fabricmc.fabric.api.resource.v1.ResourceLoader.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES)
                 .registerReloader(net.minecraft.resources.Identifier.fromNamespaceAndPath("ralle", "cosmetic_textures"),

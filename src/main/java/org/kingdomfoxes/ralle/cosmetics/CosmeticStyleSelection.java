@@ -66,6 +66,8 @@ public final class CosmeticStyleSelection {
                 if (generation != requestGeneration || !player.equals(account.get())
                         || !player.equals(accepted.minecraftUuid()) || !enabled.getAsBoolean())
                     throw new IllegalStateException("Cosmetic session changed");
+                if (!Objects.equals(styleId, accepted.selectedStyleId()))
+                    throw new IllegalStateException("Fox returned a different nameplate selection");
                 directory.acceptSelf(accepted);
             }
             return accepted;

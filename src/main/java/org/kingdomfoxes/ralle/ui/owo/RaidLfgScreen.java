@@ -703,7 +703,7 @@ public final class RaidLfgScreen extends BaseOwoScreen<FlowLayout> {
                     LiquidMaterialPresentation.plate(graphics, style, appearance,
                             component.x(), component.y(), component.width(), component.height());
             });
-            var name = new LiquidNameComponent(member.ign(), member.role() == LfgProtocol.MemberRole.HOST);
+            var name = new LiquidNameComponent(member.ign(), member.role() == LfgProtocol.MemberRole.HOST, style);
             name.tooltip(identityTooltip);
             row.child(name);
         } else {

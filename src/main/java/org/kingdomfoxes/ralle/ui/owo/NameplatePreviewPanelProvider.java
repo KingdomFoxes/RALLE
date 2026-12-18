@@ -40,9 +40,12 @@ final class NameplatePreviewPanelProvider implements CustomSettingsPanelProvider
                     ? identity.selectedStyle() : NameplateStyle.CATALOG.getFirst();
             var settings = RalleClient.context().settings();
             var appearance = style == null ? null : CosmeticAppearance.from(settings, style);
-            var username = RalleTheme.ui(Component.literal(minecraft.getUser().getName()));
+            var username = notification ? Component.empty() : LiquidNameComponent.lettering(
+                    RalleTheme.ui(Component.literal(minecraft.getUser().getName())), style);
             var star = RalleTheme.ui(Component.literal("★ "));
-            int logicalWidth = notification ? 20 : Math.max(130, minecraft.font.width(username) + minecraft.font.width(star) + 28);
+            int nameX = 26, rightPadding = 4;
+            int logicalWidth = notification ? 20 : Math.max(130,
+                    nameX + minecraft.font.width(star) + minecraft.font.width(username) + rightPadding);
             float scale = Math.min(notification ? 3f : 2f, (float) width / logicalWidth);
             graphics.pose().pushMatrix();
             try {
@@ -56,7 +59,8 @@ final class NameplatePreviewPanelProvider implements CustomSettingsPanelProvider
                 PlayerHeadPresentation.draw(graphics, skin, headX, headY, size, 0xffd9b248,
                         notification ? style : null, notification ? appearance : null);
                 if (!notification)
-                    LiquidNameComponent.drawName(graphics, star, username, 26, (22 - minecraft.font.lineHeight) / 2);
+                    LiquidNameComponent.drawName(graphics, star, username, style, nameX,
+                            (22 - minecraft.font.lineHeight) / 2, logicalWidth - nameX - rightPadding);
             } finally { graphics.pose().popMatrix(); }
         }
     }

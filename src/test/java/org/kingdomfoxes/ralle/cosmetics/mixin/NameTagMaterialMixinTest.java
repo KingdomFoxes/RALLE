@@ -1,13 +1,20 @@
 package org.kingdomfoxes.ralle.cosmetics.mixin;
 
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.kingdomfoxes.ralle.cosmetics.CosmeticAppearance;
+import org.kingdomfoxes.ralle.cosmetics.CosmeticTestFont;
+import org.kingdomfoxes.ralle.cosmetics.LiquidComponentTint;
 import org.kingdomfoxes.ralle.cosmetics.NameplateRenderScope;
 import org.kingdomfoxes.ralle.cosmetics.NameplateStyle;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,6 +49,39 @@ class NameTagMaterialMixinTest {
             assertEquals(0x40000000, background(background, finalLabel, 0x40000000));
         }
         assertEquals(0x40000000, background(background, finalLabel, 0x40000000));
+    }
+
+    @Test void outlinedNameTagsEmitAllOutlinesBehindAllForegroundGlyphs() throws Exception {
+        var font = CosmeticTestFont.create();
+        var label = Component.literal("\ue001 Player");
+        var style = NameplateStyle.byId("despite").orElseThrow();
+        var segments = LiquidComponentTint.outlinedSegments(label, "Player", style, 0.25f);
+        var basePose = new Matrix4f().scale(0.025f, -0.025f, 0.025f);
+        var normal = new ArrayList<>(List.of(
+                new SubmitNodeStorage.NameTagSubmit(basePose, -20f, 0f, label, 240, 0xffffffff, 0, 16d)));
+        var seethrough = new ArrayList<>(List.of(
+                new SubmitNodeStorage.NameTagSubmit(basePose, -20f, 0f, label, 240, 0x80ffffff, 0, 16d)));
+
+        Method expand = NameTagMaterialMixin.class.getDeclaredMethod("ralle$expandOutlinedSegments",
+                List.class, Component.class, List.class, Font.class, boolean.class);
+        expand.setAccessible(true);
+        expand.invoke(null, normal, label, segments, font, false);
+        expand.invoke(null, seethrough, label, segments, font, true);
+
+        int outlineCount = 6 * LiquidComponentTint.OUTLINE_OFFSETS.length;
+        assertEquals(outlineCount + segments.size(), normal.size());
+        for (int i = 0; i < outlineCount; i++) {
+            float z = normal.get(i).pose().transformPosition(new Vector3f(0, 0, 0)).z;
+            assertEquals(0f, z, 1e-6f);
+            assertEquals(0xffffffff, normal.get(i).color());
+            assertTrue((seethrough.get(i).color() >>> 24) < 0x80);
+        }
+        // Static prefix stays at base Z (vanilla shadow lifts its own face), outlined IGN letters lift by +0.03f.
+        assertEquals(0f, normal.get(outlineCount).pose().transformPosition(new Vector3f(0, 0, 0)).z, 1e-6f);
+        for (int i = outlineCount + 1; i < normal.size(); i++) {
+            float z = normal.get(i).pose().transformPosition(new Vector3f(0, 0, 0)).z;
+            assertEquals(0.03f * 0.025f, z, 1e-6f);
+        }
     }
 
     private int background(Method method, Component label, int opacity) {
